@@ -267,10 +267,13 @@ export function Hero({ art, title, children }: { art: ArtName; title: string; ch
   );
 }
 
-/** A red warning line with a triangle, as the Figma file shows errors. */
-export function Warning({ children, alert = true }: { children: ComponentChildren; alert?: boolean }) {
+/**
+ * A red warning line with a triangle, as the Figma file shows errors. `id`
+ * lets a field point at it with `aria-describedby` (see `PasswordField`).
+ */
+export function Warning({ children, alert = true, id }: { children: ComponentChildren; alert?: boolean; id?: string }) {
   return (
-    <p class="warn" role={alert ? 'alert' : undefined}>
+    <p class="warn" id={id} role={alert ? 'alert' : undefined}>
       <WarnIcon />
       <span>{children}</span>
     </p>
@@ -281,6 +284,12 @@ export function Warning({ children, alert = true }: { children: ComponentChildre
  * A passphrase field with the label above it and the Figma eye button that
  * shows or hides what was typed. Showing it only changes the input type; the
  * value never leaves the field.
+ *
+ * `invalid` marks a refused passphrase: the outline, label and eye button
+ * turn the error colour (as Android's `isError`; the typed text keeps its
+ * colour) and `aria-invalid` is set. `errorId` names the `Warning` that says
+ * why; it is linked with `aria-describedby` only while the field is invalid,
+ * so screen readers read the reason with the field.
  */
 export function PasswordField({
   id,
@@ -290,6 +299,7 @@ export function PasswordField({
   disabled,
   autofocus,
   invalid,
+  errorId,
 }: {
   id: string;
   label: string;
@@ -298,10 +308,11 @@ export function PasswordField({
   disabled?: boolean;
   autofocus?: boolean;
   invalid?: boolean;
+  errorId?: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
-    <div class="field">
+    <div class={invalid ? 'field invalid' : 'field'}>
       <label for={id}>{label}</label>
       <div class="input-wrap">
         <input
@@ -316,6 +327,7 @@ export function PasswordField({
           value={value}
           disabled={disabled}
           aria-invalid={invalid ? 'true' : undefined}
+          aria-describedby={invalid && errorId ? errorId : undefined}
           onInput={(event) => onInput((event.target as HTMLInputElement).value)}
         />
         <button

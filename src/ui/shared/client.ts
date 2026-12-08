@@ -68,6 +68,25 @@ export function useActivityReporting(unlocked: boolean): void {
   }, [unlocked]);
 }
 
+/**
+ * True when the refusal is about the passphrase itself (missing, wrong, or
+ * below the strength floor), so the passphrase field should be marked invalid.
+ * Other refusals (offline, locked, a bad key or key name) show the warning
+ * without blaming the field. `no-usable-copy` is left out on purpose: the
+ * Secret Combinations may be what is wrong, so the field is not singled out.
+ */
+export function isPassphraseFailure(failure: UnlockFailure | ImportFailure | RecoverFailure | KeyFailure): boolean {
+  switch (failure.code) {
+    case 'empty-passphrase':
+    case 'wrong-passphrase':
+    case 'weak-passphrase':
+    case 'wrong-key-passphrase':
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** User-facing text for a refused unlock or setup. Wording follows Android's strings where one exists. */
 export function describeFailure(failure: UnlockFailure | ImportFailure | RecoverFailure | KeyFailure): string {
   switch (failure.code) {

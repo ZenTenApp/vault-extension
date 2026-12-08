@@ -27,7 +27,7 @@ import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { mnemonicFromSecretCombinations } from '../../backup/identities.js';
 import { SECRET_COMBINATION_COUNT, type VaultState } from '../../messages.js';
-import { describeFailure, send } from '../shared/client.js';
+import { describeFailure, isPassphraseFailure, send } from '../shared/client.js';
 import { CheckCircleIcon, EyeIcon, Hero, Nav, PasswordField, Warning } from '../shared/ui.js';
 import { StrengthPreview, useStrengthPreview } from './passphrase-preview.js';
 
@@ -324,6 +324,8 @@ function PassphraseStep({
 }) {
   const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Whether the refusal was the passphrase's fault; only then is the field red.
+  const [passphraseInvalid, setPassphraseInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const strength = useStrengthPreview(passphrase);
 
@@ -331,6 +333,7 @@ function PassphraseStep({
     event.preventDefault();
     setBusy(true);
     setError(null);
+    setPassphraseInvalid(false);
     try {
       const response = await send({ type: 'recover-vault-key', combinations, passphrase });
       if (response.ok) {
@@ -339,6 +342,7 @@ function PassphraseStep({
         return;
       }
       setError('failure' in response ? describeFailure(response.failure) : 'Recovery failed. Try again.');
+      setPassphraseInvalid('failure' in response && isPassphraseFailure(response.failure));
       // As in Paste VaultKey: a weak passphrase stays so the preview can
       // explain it; any other refusal clears the field.
       if (!('failure' in response) || response.failure.code !== 'weak-passphrase') setPassphrase('');
@@ -360,19 +364,21 @@ function PassphraseStep({
           value={passphrase}
           disabled={busy}
           autofocus
-          invalid={error !== null}
+          invalid={passphraseInvalid}
+          errorId="recover-passphrase-error"
           onInput={(value) => {
             setPassphrase(value);
             setError(null);
+            setPassphraseInvalid(false);
           }}
         />
         <StrengthPreview passphrase={passphrase} strength={strength} />
         {busy && (
           <p class="status-line" role="status">
-            Looking for your VaultKey backup on the relays and Brave Sync servers…
+            Looking for your VaultKey backup on the relays and Chain Sync servers…
           </p>
         )}
-        {error && <Warning>{error}</Warning>}
+        {error && <Warning id="recover-passphrase-error">{error}</Warning>}
       </div>
       <div class="bottom">
         <button type="submit" class="btn" disabled={busy || passphrase === ''}>

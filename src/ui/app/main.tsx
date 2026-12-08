@@ -11,7 +11,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { VaultState } from '../../messages.js';
-import { describeFailure, send, useActivityReporting, useVaultState } from '../shared/client.js';
+import { describeFailure, isPassphraseFailure, send, useActivityReporting, useVaultState } from '../shared/client.js';
 import { isSidePanel, openAppTab, openSidePanel } from '../shared/surface.js';
 import { Hero, Nav, PasswordField, SidePanelIcon, TabIcon, Warning } from '../shared/ui.js';
 import { Keys } from './keys.js';
@@ -20,18 +20,22 @@ import { SetUpVault } from './setup.js';
 function UnlockForm({ fingerprint, onUnlocked }: { fingerprint: string; onUnlocked: (state: VaultState) => void }) {
   const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Whether the refusal was the passphrase's fault; only then is the field red.
+  const [passphraseInvalid, setPassphraseInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const submit = async (event: Event) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
+    setPassphraseInvalid(false);
     try {
       const response = await send({ type: 'unlock', passphrase });
       if (response.ok) {
         onUnlocked(response.state);
       } else {
         setError('failure' in response ? describeFailure(response.failure) : 'Unlocking failed. Try again.');
+        setPassphraseInvalid('failure' in response && isPassphraseFailure(response.failure));
       }
     } finally {
       // The page keeps the passphrase only for the unlock call (plan,
@@ -55,13 +59,15 @@ function UnlockForm({ fingerprint, onUnlocked }: { fingerprint: string; onUnlock
           value={passphrase}
           disabled={busy}
           autofocus
-          invalid={error !== null}
+          invalid={passphraseInvalid}
+          errorId="passphrase-error"
           onInput={(value) => {
             setPassphrase(value);
             setError(null);
+            setPassphraseInvalid(false);
           }}
         />
-        {error && <Warning>{error}</Warning>}
+        {error && <Warning id="passphrase-error">{error}</Warning>}
         <p class="status-line">
           Vault Key <code>{fingerprint}</code>
         </p>

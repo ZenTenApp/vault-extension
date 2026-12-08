@@ -61,6 +61,7 @@ Every row was decided in the planning session. Record a change to any of them he
 | Relay index for associated keys | Fetches kind 37802 only | Android's index also fetches 37801 and then ignores it for keys. Deviation decided 2026-12-03: the same result with less traffic |
 | Associated-key IDs | Safe integers only (up to 2^53−1) on restore and write | IDs are stored as numbers. Current IDs are about 1.8×10^15; Android's own scheme stays far below 2^53. A record with a larger ID is ignored, not mangled. Decided 2026-12-03 |
 | DNS fallback | None | `brave-sync-ts` can bypass a blocking OS resolver in Node.js. The extension does not need it: since `v1.0.5` the library's `browser` field swaps that code for a stub in our build, so a DNS failure is reported as a network error. Decided 2026-12-03 |
+| Name shown for Brave Sync | "Chain Sync" in every user-visible string | Chain Sync is built on the Brave Sync protocol. Code identifiers, the `brave-sync` source type, storage keys, records and docs keep the protocol's name. Decided 2026-12-08; see architecture, "Backups" |
 
 ## 3. Scope
 
