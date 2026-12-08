@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { BackupOverview, KeyList, KeySummary, VaultState } from '../../messages.js';
 import { MAX_KEY_NAME_LENGTH, MIN_KEY_NAME_LENGTH } from '../../keys/key-name.js';
 import { formatKeyCreatedAt } from '../../keys/export-text.js';
-import { clearClipboard, describeFailure, send } from '../shared/client.js';
+import { clearClipboard, describeFailure, isPassphraseFailure, send } from '../shared/client.js';
 import { Backups, BackupStrip, KeyBackupStatus, useBackupOverview } from './backups.js';
 import { KeyQrCode } from './key-qr.js';
 import {
@@ -127,8 +127,32 @@ const CLEAR_DELAY_SECONDS = 60;
 type ExportAction = 'clipboard' | 'qr';
 
 /**
+ * Keeps Tab inside a modal dialog: from the last control it wraps to the
+ * first, and Shift+Tab from the first wraps to the last, so keyboard focus
+ * never wanders onto the screen behind the backdrop.
+ */
+function trapTab(event: KeyboardEvent, container: HTMLElement | null) {
+  if (!container) return;
+  const focusable = Array.from(
+    container.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'),
+  );
+  if (focusable.length === 0) return;
+  const first = focusable[0]!;
+  const last = focusable[focusable.length - 1]!;
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+/**
  * Android's `ExportPassphraseDialog`: the passphrase protecting this key is
- * entered before either export runs. The field is cleared whatever the outcome.
+ * entered before either export runs, in a modal dialog over Key Details.
+ * Cancel, Escape and a click on the backdrop close it (not while checking).
+ * The field is cleared whatever the outcome.
  */
 function ExportPassphrase({
   action,
@@ -145,13 +169,26 @@ function ExportPassphrase({
 }) {
   const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Red only for a refused passphrase, not for a locked session, a missing
+  // key or a clipboard failure, where retyping would not help.
+  const [passphraseInvalid, setPassphraseInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+  const pressedBackdrop = useRef(false);
+
+  // Browsers skip `autofocus` on elements added after the page has focus, so
+  // focus the field by hand when the dialog opens, and again after a failed
+  // check re-enables it.
+  useEffect(() => {
+    if (!busy) dialog.current?.querySelector<HTMLInputElement>('#export-passphrase')?.focus();
+  }, [busy]);
 
   const submit = async (event: Event) => {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setError(null);
+    setPassphraseInvalid(false);
     try {
       const response = await send({ type: 'export-key', createdAt, passphrase, destination: action });
       if (response.ok && 'exportText' in response) onDone({ exportText: response.exportText });
@@ -159,6 +196,7 @@ function ExportPassphrase({
       else if (!response.ok && 'failure' in response) {
         setState(response.state);
         setError(describeFailure(response.failure));
+        setPassphraseInvalid(isPassphraseFailure(response.failure));
       } else setError('Could not export the key. Try again.');
     } finally {
       setPassphrase('');
@@ -166,33 +204,65 @@ function ExportPassphrase({
     }
   };
 
+  // Closing is refused while the check runs, so the result always lands in
+  // this dialog (or the QR dialog that replaces it).
+  const close = () => {
+    if (!busy) onCancel();
+  };
+
   return (
-    <form class="sheet" onSubmit={submit}>
-      <h2>Confirm passphrase</h2>
-      <p>
-        {action === 'qr'
-          ? 'Re-enter the passphrase that protects this key before showing its encrypted key as a QR code.'
-          : 'Re-enter the passphrase that protects this key before exporting its encrypted key.'}
-      </p>
-      <PasswordField
-        id="export-passphrase"
-        label="VaultKey Passphrase"
-        value={passphrase}
-        disabled={busy}
-        autofocus
-        invalid={error !== null}
-        onInput={setPassphrase}
-      />
-      {error && <Warning>{error}</Warning>}
-      <div class="sheet-actions">
-        <button type="button" class="text-btn" disabled={busy} onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" class="btn sm" style={{ width: '160px' }} disabled={busy}>
-          {busy ? 'Verifying…' : 'Confirm'}
-        </button>
+    // The backdrop closes the dialog, but only when the press both started and
+    // ended on it: a text selection dragged out of the field must not close it.
+    <div
+      class="scrim"
+      onPointerDown={(event) => {
+        pressedBackdrop.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (pressedBackdrop.current && event.target === event.currentTarget) close();
+        pressedBackdrop.current = false;
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          close();
+        } else if (event.key === 'Tab') trapTab(event, dialog.current);
+      }}
+    >
+      <div ref={dialog} class="dialog" role="dialog" aria-modal="true" aria-labelledby="export-passphrase-title">
+        <form class="dialog-form" onSubmit={submit}>
+          <h2 id="export-passphrase-title">Confirm passphrase</h2>
+          <p class="dialog-text">
+            {action === 'qr'
+              ? 'Re-enter the passphrase that protects this key before showing its encrypted key as a QR code.'
+              : 'Re-enter the passphrase that protects this key before exporting its encrypted key.'}
+          </p>
+          <PasswordField
+            id="export-passphrase"
+            label="VaultKey Passphrase"
+            value={passphrase}
+            disabled={busy}
+            autofocus
+            invalid={passphraseInvalid}
+            errorId="export-passphrase-error"
+            onInput={(value) => {
+              setPassphrase(value);
+              // Typing again withdraws the red; the warning stays until the next submit.
+              setPassphraseInvalid(false);
+            }}
+          />
+          {error && <Warning id="export-passphrase-error">{error}</Warning>}
+          <div class="dialog-form-actions">
+            <button type="button" class="text-btn" disabled={busy} onClick={close}>
+              Cancel
+            </button>
+            <button type="submit" class="btn sm" disabled={busy}>
+              {busy ? 'Verifying…' : 'Confirm'}
+            </button>
+          </div>
+        </form>
       </div>
-    </form>
+    </div>
   );
 }
 
@@ -218,6 +288,15 @@ function KeyDetails({
   // Set only after the passphrase check, and dropped on Close.
   const [qrText, setQrText] = useState<string | null>(null);
 
+  // The export buttons, so focus can go back to the one that opened a dialog
+  // once it closes, instead of being lost to the page body.
+  const triggers = { clipboard: useRef<HTMLButtonElement>(null), qr: useRef<HTMLButtonElement>(null) };
+  const qrClose = useRef<HTMLButtonElement>(null);
+  // The QR dialog appears after the passphrase dialog closes; move focus into it.
+  useEffect(() => {
+    if (qrText !== null) qrClose.current?.focus();
+  }, [qrText !== null]);
+
   const start = (action: ExportAction) => {
     setCopied(false);
     setQrText(null);
@@ -235,10 +314,10 @@ function KeyDetails({
         <span class="meta">KDF rounds: {keySummary.rounds ?? 'Unavailable'}</span>
       </CopyableValue>
       <div class="actions-center">
-        <button type="button" class="btn sm" onClick={() => start('clipboard')}>
+        <button type="button" class="btn sm" ref={triggers.clipboard} onClick={() => start('clipboard')}>
           Export Key to Clipboard
         </button>
-        <button type="button" class="btn sm" onClick={() => start('qr')}>
+        <button type="button" class="btn sm" ref={triggers.qr} onClick={() => start('qr')}>
           Show Key as QR Code
         </button>
       </div>
@@ -247,11 +326,17 @@ function KeyDetails({
           action={pending}
           createdAt={keySummary.createdAt}
           setState={setState}
-          onCancel={() => setPending(null)}
+          onCancel={() => {
+            setPending(null);
+            triggers[pending].current?.focus();
+          }}
           onDone={(result) => {
             setPending(null);
             if ('exportText' in result) setQrText(result.exportText);
-            else setCopied(true);
+            else {
+              setCopied(true);
+              triggers.clipboard.current?.focus();
+            }
           }}
         />
       )}
@@ -268,7 +353,15 @@ function KeyDetails({
             <KeyQrCode text={qrText} label={`QR code of the encrypted key ${formatKeyId(keySummary.createdAt)}`} />
             <p>Anyone who scans this code gets the passphrase-encrypted key. The passphrase is still required to use it.</p>
             <div class="dialog-actions">
-              <button type="button" class="text-btn" autofocus onClick={() => setQrText(null)}>
+              <button
+                type="button"
+                class="text-btn"
+                ref={qrClose}
+                onClick={() => {
+                  setQrText(null);
+                  triggers.qr.current?.focus();
+                }}
+              >
                 Close
               </button>
             </div>
@@ -402,6 +495,9 @@ function NewKey({ onCreated, onCancel, setState }: { onCreated: (key: KeySummary
   const [passphrase, setPassphrase] = useState('');
   const [keyName, setKeyName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Whether the refusal was the passphrase's fault (not the key name, a
+  // pending backup or the key limit); only then is the passphrase field red.
+  const [passphraseInvalid, setPassphraseInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const submit = async (event: Event) => {
@@ -409,6 +505,7 @@ function NewKey({ onCreated, onCancel, setState }: { onCreated: (key: KeySummary
     if (busy) return; // no second bcrypt run from a double click
     setBusy(true);
     setError(null);
+    setPassphraseInvalid(false);
     try {
       const response = await send({ type: 'create-key', keyName, passphrase });
       if (response.ok && 'key' in response) {
@@ -418,6 +515,7 @@ function NewKey({ onCreated, onCancel, setState }: { onCreated: (key: KeySummary
       if (!response.ok && 'failure' in response) {
         setState(response.state);
         setError(describeFailure(response.failure));
+        setPassphraseInvalid(isPassphraseFailure(response.failure));
       } else {
         setError('Could not create key. Try again.');
       }
@@ -442,7 +540,13 @@ function NewKey({ onCreated, onCancel, setState }: { onCreated: (key: KeySummary
           value={passphrase}
           disabled={busy}
           autofocus
-          onInput={setPassphrase}
+          invalid={passphraseInvalid}
+          errorId="new-key-error"
+          onInput={(value) => {
+            setPassphrase(value);
+            // Typing again withdraws the red; the warning stays until the next submit.
+            setPassphraseInvalid(false);
+          }}
         />
         <div class="field">
           <label for="new-key-name">Key Name</label>
@@ -460,7 +564,7 @@ function NewKey({ onCreated, onCancel, setState }: { onCreated: (key: KeySummary
             {MIN_KEY_NAME_LENGTH}-{MAX_KEY_NAME_LENGTH} characters
           </p>
         </div>
-        {error && <Warning>{error}</Warning>}
+        {error && <Warning id="new-key-error">{error}</Warning>}
       </div>
       <div class="bottom">
         <button type="submit" class="btn" disabled={busy}>
@@ -497,7 +601,7 @@ function Settings({
         <button type="button" class="row-btn" onClick={onBackups}>
           <span class="row-text">
             <span class="row-title">Backups</span>
-            <span class="row-sub">VaultKey and key copies on the Nostr relays and Brave Sync servers</span>
+            <span class="row-sub">VaultKey and key copies on the Nostr relays and Chain Sync servers</span>
           </span>
           <ChevronRightIcon />
         </button>

@@ -133,7 +133,7 @@ export function BackupStrip({ overview, onOpen }: { overview: BackupOverview | n
       <p>
         <strong>{held ? 'Vault Key backed up' : 'Vault Key not backed up yet'}</strong>
       </p>
-      {!held && <p class="muted">It needs a copy on at least one relay and one Brave Sync server.</p>}
+      {!held && <p class="muted">It needs a copy on at least one relay and one Chain Sync server.</p>}
       {overview.keys.pending > 0 && <p class="muted">Some key backups are waiting for a retry.</p>}
       {activity && <p class="muted">{activity}</p>}
       <button type="button" class="link" style={{ height: '32px' }} onClick={onOpen}>
@@ -179,7 +179,7 @@ function SourceRows({
               {row.text}
             </span>
             <span class="source-when">
-              {source.type === 'nostr-relay' ? 'Nostr relay' : 'Brave Sync'} · Last confirmed: {formatTime(row.when)}
+              {source.type === 'nostr-relay' ? 'Nostr relay' : 'Chain Sync'} · Last confirmed: {formatTime(row.when)}
             </span>
           </li>
         );
@@ -248,7 +248,7 @@ export function Backups({ overview, onBack, setState }: { overview: BackupOvervi
     <section class="screen">
       <Nav title="Backups" onBack={onBack} />
       <p class="lead small" style={{ margin: '0 auto' }}>
-        Your Vault Key and keys are copied, encrypted, to two Nostr relays and two Brave Sync servers, the same ones the Android app uses.
+        Your Vault Key and keys are copied, encrypted, to two Nostr relays and two Chain Sync servers, the same ones the Android app uses.
       </p>
       {activity && (
         <p class="notice" role="status" style={{ marginTop: '16px' }}>
@@ -258,11 +258,11 @@ export function Backups({ overview, onBack, setState }: { overview: BackupOvervi
       <div class="divider" />
       <h2 class="section-title">VaultKey</h2>
       {overview.vaultKey.quorumReached ? (
-        <p class="section-sub">Backed up: at least one relay and one Brave Sync server hold it.</p>
+        <p class="section-sub">Backed up: at least one relay and one Chain Sync server hold it.</p>
       ) : (
         <div style={{ marginTop: '8px' }}>
           <Warning alert={false}>
-            Not backed up yet: it needs a copy on at least one relay and one Brave Sync server. Until then, new keys cannot be created.
+            Not backed up yet: it needs a copy on at least one relay and one Chain Sync server. Until then, new keys cannot be created.
           </Warning>
         </div>
       )}

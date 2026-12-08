@@ -104,7 +104,18 @@ describe('session across restarts (M1 gate)', () => {
     const page = await openApp();
     await unlockThroughUi(page, 'not the passphrase');
     await expect.poll(() => page.getByRole('alert').textContent()).toContain('does not open this Vault Key');
-    expect(await page.getByLabel('VaultKey Passphrase').inputValue()).toBe('');
+    const field = page.getByLabel('VaultKey Passphrase');
+    expect(await field.inputValue()).toBe('');
+    // The refused field is marked invalid, names its warning, and its border
+    // and label render in the error colour (--bad, #F36262).
+    expect(await field.getAttribute('aria-invalid')).toBe('true');
+    expect(await field.getAttribute('aria-describedby')).toBe('passphrase-error');
+    expect(await page.locator('#passphrase-error').textContent()).toContain('does not open this Vault Key');
+    expect(await field.evaluate((input) => getComputedStyle(input).borderTopColor)).toBe('rgb(243, 98, 98)');
+    expect(await page.locator('label[for="passphrase"]').evaluate((label) => getComputedStyle(label).color)).toBe('rgb(243, 98, 98)');
+    // Typing again withdraws the red until the next refusal.
+    await field.fill('x');
+    expect(await field.getAttribute('aria-invalid')).toBeNull();
     expect((await state(page)).status).toBe('locked');
     await page.close();
   });

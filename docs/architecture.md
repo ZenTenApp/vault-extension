@@ -222,6 +222,8 @@ A **targeted run** (`consolidateKey`, after Create New Key or Consolidate Backup
 
 **The UI** (`src/ui/app/backups.tsx`). While the backups need attention (the Vault Key without quorum, a run going, or keys waiting for a retry), the key list shows a note saying so, with a Backups link. The **Backups** screen (also reached from Settings) lists the Vault Key's status at each source and whether it has quorum, totals for keys, and Consolidate Backup. A key's details list its state at each source ("Synced" or what failed) with the last confirmed time, and Consolidate Backup for that key. Consolidate Backup is the Android app's name for what was called Back up now.
 
+**Naming.** The UI never says "Brave": it calls the litesync servers **Chain Sync** servers (Backups screen, key-list note and Settings row, a key's per-source type label, and Recover VaultKey's progress line). Chain Sync is built on the Brave Sync protocol, so the code, file names, message types (`brave-sync` source type), storage keys and records keep the Brave names; only user-visible text changed (2026-12-08). Error messages thrown by `src/brave/` and `src/backup/` never reach the UI (stored status keeps only an error category, and the worker answers failures with codes that `describeFailure` turns into text), so they keep the protocol's name.
+
 ## Setup: Paste VaultKey
 
 With no Vault Key stored, the app tab shows **Get started**: Recover VaultKey, Login with VaultKey (paste the key) or Login with QR Code. Login with VaultKey (called Paste VaultKey before 2026-12-07) follows Android's two steps (`ui/onboarding/SshSetupScreen.kt` and `OnboardingViewModel.kt` in `vault-kotlin`):

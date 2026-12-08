@@ -151,7 +151,12 @@ input { height: 55px; padding: 0 20px 0 24px; font-size: 16px; }
 input.secret { padding-right: 60px; font-size: 18px; letter-spacing: 0.04em; }
 textarea { min-height: 132px; padding: 14px 16px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; resize: vertical; }
 input:disabled, textarea:disabled { opacity: 0.6; }
+/* A refused value: outline in the error colour, and the focus ring too so the
+   red is not hidden while the field has focus. As Android's `isError`, the
+   label and the eye button turn red as well; the typed text keeps its colour. */
 input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--bad); }
+input[aria-invalid='true']:focus-visible, textarea[aria-invalid='true']:focus-visible { outline-color: var(--bad); }
+.field.invalid > label, .field.invalid .reveal { color: var(--bad); }
 .reveal { position: absolute; right: 6px; top: 0; width: 48px; height: 55px; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; border-radius: 10px; }
 .hint { padding-left: 15px; font-size: 12px; line-height: 15px; color: var(--muted); }
 
@@ -271,21 +276,30 @@ button.key-card:hover { background: #2A2A2A; }
 .section-title { text-align: center; font-size: 24px; line-height: 29px; font-weight: 700; }
 .section-sub { margin-top: 6px; text-align: center; font-size: 12px; line-height: 16px; color: var(--muted); }
 
-/* Inline passphrase check before an export. */
-.sheet { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; padding: 18px 15px; border-radius: 16px; background: var(--card); }
-.sheet h2 { font-size: 16px; font-weight: 600; text-align: center; }
-.sheet > p { font-size: 13px; line-height: 18px; color: var(--muted); text-align: center; }
-.sheet input { border-color: var(--line); }
-.sheet .field > label { padding-left: 4px; }
-.sheet-actions { display: flex; justify-content: center; align-items: center; gap: 16px; }
-
-/* The QR code dialog. */
+/* Modal dialogs: the QR code, and the passphrase check before an export. */
 .scrim { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 15px; background: rgba(0, 0, 0, 0.65); }
 .dialog { width: 320px; max-width: 100%; display: flex; flex-direction: column; align-items: center; padding: 22px 24px 8px; border-radius: 24px; background: var(--card); }
 .dialog h2 { font-size: 18px; line-height: 22px; font-weight: 400; }
 .dialog .key-qr { width: 252px; max-width: 100%; margin-top: 18px; border-radius: 8px; }
-.dialog p { margin-top: 14px; font-size: 11px; line-height: 14px; color: var(--muted); text-align: center; }
+/* Direct children only, so a warning (`.warn`) inside the passphrase form keeps its own colour and size. */
+.dialog > p { margin-top: 14px; font-size: 11px; line-height: 14px; color: var(--muted); text-align: center; }
 .dialog-actions { align-self: stretch; display: flex; justify-content: flex-end; margin-top: 16px; border-top: 1px solid #393939; }
+/* The export passphrase dialog: a form that spans the dialog's width, so the
+   field and buttons use all of it. The dialog scrolls on its own if a short
+   window (or zoom) cannot fit it. */
+.dialog:has(> .dialog-form) { max-height: 100%; overflow-y: auto; padding-bottom: 16px; }
+.dialog-form { align-self: stretch; display: flex; flex-direction: column; }
+.dialog-form h2 { text-align: center; }
+.dialog-text { margin-top: 14px; font-size: 13px; line-height: 18px; color: var(--muted); text-align: center; }
+.dialog-form .field { margin-top: 18px; }
+.dialog-form .field > label { padding-left: 4px; }
+/* The field border shows against the dialog's card colour; a refused value keeps its red border. */
+.dialog-form input:not([aria-invalid='true']) { border-color: var(--line); }
+.dialog-form .warn { margin-top: 12px; }
+/* Cancel and Confirm on one row, Confirm taking the room left (at most 160px),
+   so the row still fits the narrowest side panel. */
+.dialog-form-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 20px; }
+.dialog-form-actions .btn { flex: 0 1 160px; width: auto; min-width: 0; }
 .text-btn { height: 40px; padding: 0 8px; border: 0; background: none; color: var(--ink); font-size: 14px; }
 .text-btn:hover { text-decoration: underline; }
 

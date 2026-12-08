@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { VaultState } from '../../messages.js';
 import { validateImportedVaultKey } from '../../onboarding/imported-key.js';
-import { clearClipboard, describeFailure, send } from '../shared/client.js';
+import { clearClipboard, describeFailure, isPassphraseFailure, send } from '../shared/client.js';
 import { Copyright, Hero, Nav, PasswordField, Warning } from '../shared/ui.js';
 import { StrengthPreview, useStrengthPreview } from './passphrase-preview.js';
 import { QrScanStep } from './qr-scan.js';
@@ -162,6 +162,8 @@ function PassphraseStep({
 }) {
   const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Whether the refusal was the passphrase's fault; only then is the field red.
+  const [passphraseInvalid, setPassphraseInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const strength = useStrengthPreview(passphrase);
 
@@ -169,6 +171,7 @@ function PassphraseStep({
     event.preventDefault();
     setBusy(true);
     setError(null);
+    setPassphraseInvalid(false);
     try {
       const response = await send({ type: 'import-vault-key', keyText: container, passphrase });
       if (response.ok) {
@@ -178,6 +181,7 @@ function PassphraseStep({
         return;
       }
       setError('failure' in response ? describeFailure(response.failure) : 'Setup failed. Try again.');
+      setPassphraseInvalid('failure' in response && isPassphraseFailure(response.failure));
       // A weak passphrase stays in the field so the preview can explain it;
       // any other refusal clears it, as the unlock form does.
       if (!('failure' in response) || response.failure.code !== 'weak-passphrase') setPassphrase('');
@@ -199,15 +203,17 @@ function PassphraseStep({
           value={passphrase}
           disabled={busy}
           autofocus
-          invalid={error !== null}
+          invalid={passphraseInvalid}
+          errorId="setup-passphrase-error"
           onInput={(value) => {
             setPassphrase(value);
             setError(null);
+            setPassphraseInvalid(false);
           }}
         />
         <StrengthPreview passphrase={passphrase} strength={strength} />
         {clipboardNotCleared && <p class="notice">Vault could not clear the clipboard. Clear it yourself when you are done.</p>}
-        {error && <Warning>{error}</Warning>}
+        {error && <Warning id="setup-passphrase-error">{error}</Warning>}
       </div>
       <div class="bottom">
         <button type="submit" class="btn" disabled={busy || passphrase === ''}>
